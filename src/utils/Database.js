@@ -347,6 +347,37 @@ class DatabaseManager {
         `);
 
         this.db.exec(`
+            CREATE TABLE IF NOT EXISTS stats_workbooks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                created_by TEXT NOT NULL,
+                created_by_name TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS stats_sheets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                workbook_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                position INTEGER NOT NULL DEFAULT 0,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_stats_sheets_workbook
+                ON stats_sheets(workbook_id, position, id);
+            CREATE TABLE IF NOT EXISTS stats_cells (
+                sheet_id INTEGER NOT NULL,
+                cell_ref TEXT NOT NULL,
+                value TEXT NOT NULL DEFAULT '',
+                style_json TEXT NOT NULL DEFAULT '{}',
+                updated_by TEXT NOT NULL,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (sheet_id, cell_ref)
+            );
+            CREATE INDEX IF NOT EXISTS idx_stats_cells_sheet ON stats_cells(sheet_id);
+        `);
+
+        this.db.exec(`
             CREATE TABLE IF NOT EXISTS stat_adjustment_audit (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 actor_id TEXT NOT NULL,
@@ -1484,6 +1515,179 @@ class DatabaseManager {
             ORDER BY total_xp DESC, discord_id ASC
             LIMIT ?
         `).all(limit);
+    }
+
+    createStatsWorkbook(name, actorId, actorName) {
+        const workbook = this.db.transaction(() => {
+            const result = this.db.prepare(
+                'INSERT INTO stats_workbooks (name, created_by, created_by_name) VALUES (?, ?, ?)'
+            ).run(name, actorId, actorName);
+            const workbookId = Number(result.lastInsertRowid);
+            this.db.prepare(
+                'INSERT INTO stats_sheets (workbook_id, name, position) VALUES (?, ?, 0)'
+            ).run(workbookId, 'Sheet 1');
+            return this.getStatsWorkbook(workbookId);
+        })();
+        this.checkpointWAL();
+        return workbook;
+    }
+
+    getStatsWorkbooks() {
+        return this.db.prepare(`
+            SELECT w.*, COUNT(s.id) AS sheet_count
+            FROM stats_workbooks AS w
+            LEFT JOIN stats_sheets AS s ON s.workbook_id = w.id
+            GROUP BY w.id
+            ORDER BY w.updated_at DESC, w.id DESC
+        `).all();
+    }
+
+    getStatsWorkbook(workbookId) {
+        return this.db.prepare('SELECT * FROM stats_workbooks WHERE id = ?').get(workbookId) || null;
+    }
+
+    getStatsSheets(workbookId) {
+        return this.db.prepare(`
+            SELECT * FROM stats_sheets
+            WHERE workbook_id = ?
+            ORDER BY position ASC, id ASC
+        `).all(workbookId);
+    }
+
+    getStatsSheet(sheetId) {
+        return this.db.prepare(`
+            SELECT sheets.*, workbooks.name AS workbook_name
+            FROM stats_sheets AS sheets
+            JOIN stats_workbooks AS workbooks ON workbooks.id = sheets.workbook_id
+            WHERE sheets.id = ?
+        `).get(sheetId) || null;
+    }
+
+    getStatsCells(sheetId) {
+        return this.db.prepare(`
+            SELECT cell_ref, value, style_json, updated_by, updated_at
+            FROM stats_cells
+            WHERE sheet_id = ?
+            ORDER BY cell_ref ASC
+        `).all(sheetId).map(cell => ({
+            ...cell,
+            style: JSON.parse(cell.style_json)
+        }));
+    }
+
+    createStatsSheet(workbookId, name) {
+        const workbook = this.getStatsWorkbook(workbookId);
+        if (!workbook) throw new Error('Workbook not found.');
+        const position = this.db.prepare(
+            'SELECT COALESCE(MAX(position), -1) + 1 AS position FROM stats_sheets WHERE workbook_id = ?'
+        ).get(workbookId).position;
+        const result = this.db.prepare(
+            'INSERT INTO stats_sheets (workbook_id, name, position) VALUES (?, ?, ?)'
+        ).run(workbookId, name, position);
+        this.db.prepare('UPDATE stats_workbooks SET updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(workbookId);
+        this.checkpointWAL();
+        return this.getStatsSheet(Number(result.lastInsertRowid));
+    }
+
+    renameStatsSheet(sheetId, name) {
+        const sheet = this.getStatsSheet(sheetId);
+        if (!sheet) return null;
+        this.db.prepare(
+            'UPDATE stats_sheets SET name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+        ).run(name, sheetId);
+        this.db.prepare(
+            'UPDATE stats_workbooks SET updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+        ).run(sheet.workbook_id);
+        this.checkpointWAL();
+        return this.getStatsSheet(sheetId);
+    }
+
+    deleteStatsSheet(sheetId) {
+        const sheet = this.getStatsSheet(sheetId);
+        if (!sheet) return false;
+        const sheetCount = this.db.prepare(
+            'SELECT COUNT(*) AS count FROM stats_sheets WHERE workbook_id = ?'
+        ).get(sheet.workbook_id).count;
+        if (sheetCount <= 1) throw new Error('A workbook must contain at least one sheet.');
+        this.db.transaction(() => {
+            this.db.prepare('DELETE FROM stats_cells WHERE sheet_id = ?').run(sheetId);
+            this.db.prepare('DELETE FROM stats_sheets WHERE id = ?').run(sheetId);
+            this.db.prepare(
+                'UPDATE stats_workbooks SET updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+            ).run(sheet.workbook_id);
+        })();
+        this.checkpointWAL();
+        return true;
+    }
+
+    deleteStatsWorkbook(workbookId) {
+        if (!this.getStatsWorkbook(workbookId)) return false;
+        this.db.transaction(() => {
+            this.db.prepare(`
+                DELETE FROM stats_cells
+                WHERE sheet_id IN (SELECT id FROM stats_sheets WHERE workbook_id = ?)
+            `).run(workbookId);
+            this.db.prepare('DELETE FROM stats_sheets WHERE workbook_id = ?').run(workbookId);
+            this.db.prepare('DELETE FROM stats_workbooks WHERE id = ?').run(workbookId);
+        })();
+        this.checkpointWAL();
+        return true;
+    }
+
+    setStatsCell(sheetId, cellRef, value, style, actorId) {
+        const sheet = this.getStatsSheet(sheetId);
+        if (!sheet) throw new Error('Sheet not found.');
+        const styleJson = JSON.stringify(style);
+        if (value === '' && Object.keys(style).length === 0) {
+            this.db.prepare('DELETE FROM stats_cells WHERE sheet_id = ? AND cell_ref = ?')
+                .run(sheetId, cellRef);
+        } else {
+            this.db.prepare(`
+                INSERT INTO stats_cells (sheet_id, cell_ref, value, style_json, updated_by)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(sheet_id, cell_ref) DO UPDATE SET
+                    value = excluded.value,
+                    style_json = excluded.style_json,
+                    updated_by = excluded.updated_by,
+                    updated_at = CURRENT_TIMESTAMP
+            `).run(sheetId, cellRef, value, styleJson, actorId);
+        }
+        this.db.prepare(
+            'UPDATE stats_sheets SET updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+        ).run(sheetId);
+        this.db.prepare(
+            'UPDATE stats_workbooks SET updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+        ).run(sheet.workbook_id);
+        this.checkpointWAL();
+        return {
+            sheet_id: sheetId,
+            cell_ref: cellRef,
+            value,
+            style,
+            updated_by: actorId
+        };
+    }
+
+    replaceStatsSheetCells(sheetId, cells, actorId) {
+        if (!this.getStatsSheet(sheetId)) throw new Error('Sheet not found.');
+        this.db.transaction(() => {
+            this.db.prepare('DELETE FROM stats_cells WHERE sheet_id = ?').run(sheetId);
+            const insert = this.db.prepare(`
+                INSERT INTO stats_cells (sheet_id, cell_ref, value, style_json, updated_by)
+                VALUES (?, ?, ?, '{}', ?)
+            `);
+            for (const cell of cells) {
+                if (cell.value !== '') insert.run(sheetId, cell.cell_ref, cell.value, actorId);
+            }
+            this.db.prepare(
+                'UPDATE stats_sheets SET updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+            ).run(sheetId);
+            const sheet = this.getStatsSheet(sheetId);
+            this.db.prepare(
+                'UPDATE stats_workbooks SET updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+            ).run(sheet.workbook_id);
+        })();
+        this.checkpointWAL();
     }
 
     logBridgeMessage(source, authorName, authorId, content) {

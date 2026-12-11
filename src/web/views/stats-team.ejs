@@ -1,0 +1,75 @@
+<%- include('partials/header', { title: 'Stats Team Sheets', user, stylesheet: '/css/spreadsheet.css' }) %>
+
+<div class="stats-sheet-page">
+    <div class="stats-sheet-heading">
+        <div>
+            <h1>Stats Team Sheets</h1>
+            <p>Shared workbooks for the Stats Team.</p>
+        </div>
+        <% if (canCreateWorkbook) { %>
+            <button type="button" class="btn btn-primary" id="create-workbook">New workbook</button>
+        <% } %>
+    </div>
+
+    <% if (workbooks.length > 0) { %>
+        <div class="stats-sheet-workbook-bar">
+            <label for="workbook-select">Workbook</label>
+            <select id="workbook-select">
+                <% workbooks.forEach(function(item) { %>
+                    <option value="<%= item.id %>" <%= workbook && item.id === workbook.id ? 'selected' : '' %>>
+                        <%= item.name %>
+                    </option>
+                <% }); %>
+            </select>
+            <% if (canDeleteWorkbook) { %>
+                <button type="button" class="btn btn-sm btn-danger" id="delete-workbook">Delete workbook</button>
+            <% } %>
+        </div>
+
+        <% if (workbook && sheets.length > 0) { %>
+            <div class="stats-sheet-toolbar">
+                <div class="stats-sheet-tabs" id="sheet-tabs" role="tablist"></div>
+                <div class="stats-sheet-actions">
+                    <button type="button" class="btn btn-sm" id="add-sheet">Add tab</button>
+                    <button type="button" class="btn btn-sm" id="rename-sheet">Rename tab</button>
+                    <button type="button" class="btn btn-sm btn-danger" id="delete-sheet">Delete tab</button>
+                </div>
+            </div>
+
+            <div class="stats-sheet-tools">
+                <span class="stats-cell-address" id="cell-address">A1</span>
+                <input type="text" id="formula-bar" aria-label="Cell value or formula" autocomplete="off">
+                <button type="button" class="btn btn-sm" id="format-bold" aria-label="Bold"><strong>B</strong></button>
+                <button type="button" class="btn btn-sm" id="format-italic" aria-label="Italic"><em>I</em></button>
+                <label class="stats-color-control" title="Text color">Text <input type="color" id="text-color" value="#202124"></label>
+                <label class="stats-color-control" title="Cell background">Fill <input type="color" id="background-color" value="#ffffff"></label>
+                <button type="button" class="btn btn-sm" id="add-rows">Add 10 rows</button>
+                <button type="button" class="btn btn-sm" id="add-columns">Add 5 columns</button>
+                <label class="btn btn-sm stats-import-button" for="csv-import">Import CSV</label>
+                <input id="csv-import" type="file" accept=".csv,text/csv" hidden>
+                <a class="btn btn-sm" id="csv-export" href="/stats-team/api/sheets/<%= sheets[0].id %>/export">Export CSV</a>
+            </div>
+
+            <p class="stats-sheet-status" id="sheet-status" role="status" aria-live="polite"></p>
+            <div class="stats-grid-scroll" id="grid-scroll">
+                <div id="spreadsheet-grid"></div>
+            </div>
+            <p class="stats-sheet-hint">Formulas support arithmetic and SUM, AVG, MIN, MAX, and COUNT. Changes save when you leave a cell.</p>
+        <% } else { %>
+            <div class="empty-state"><p>This workbook has no sheets.</p></div>
+        <% } %>
+    <% } else { %>
+        <div class="empty-state">
+            <p>No Stats Team workbooks have been created yet.</p>
+            <% if (!canCreateWorkbook) { %>
+                <p>An Owner or Developer can create the first workbook.</p>
+            <% } %>
+        </div>
+    <% } %>
+</div>
+
+<script type="application/json" id="stats-sheet-data"><%- serializedData %></script>
+<script src="/js/spreadsheet-formulas.js" defer></script>
+<script src="/js/spreadsheet.js" defer></script>
+
+<%- include('partials/footer') %>

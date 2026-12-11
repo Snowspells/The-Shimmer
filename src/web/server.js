@@ -41,6 +41,7 @@ const echoRoutes = require('./routes/echo');
 const shopRoutes = require('./routes/shop');
 const infractionRoutes = require('./routes/infractions');
 const clientAuthRoutes = require('./routes/client-auth');
+const statsTeamRoutes = require('./routes/stats-team');
 
 class WebServer {
     constructor(client) {
@@ -196,6 +197,7 @@ class WebServer {
         this.app.use('/suggestions', suggestionRoutes);
         this.app.use('/bugs', bugRoutes);
         this.app.use('/admin/reaction-roles', reactionRoleRoutes);
+        this.app.use('/stats-team', statsTeamRoutes);
         this.app.use('/auth/client', clientAuthRoutes);
 
         this.app.use((req, res) => {
@@ -333,6 +335,25 @@ class WebServer {
         if (!client) return;
 
         const { user } = client;
+        if (msg.type === 'stats_subscribe') {
+            const workbookId = Number(msg.workbookId);
+            if (!user.canManageStats || !Number.isSafeInteger(workbookId) ||
+                workbookId < 1 || !this.client.database.getStatsWorkbook(workbookId)) {
+                client.ws.send(JSON.stringify({
+                    type: 'stats_error',
+                    message: 'You do not have access to this Stats Team workbook.'
+                }));
+                return;
+            }
+            client.statsWorkbookId = workbookId;
+            client.ws.send(JSON.stringify({ type: 'stats_subscribed', workbookId }));
+            return;
+        }
+        if (msg.type === 'stats_unsubscribe') {
+            client.statsWorkbookId = null;
+            return;
+        }
+
         if (msg.type === 'select_chat') {
             const channelKey = msg.channel === 'staff' ? 'staff' : 'community';
             if (!this.canAccessChatChannel(user, channelKey)) {
@@ -778,7 +799,8 @@ class WebServer {
             user,
             ip,
             source,
-            activeChatChannel
+            activeChatChannel,
+            statsWorkbookId: null
         });
         debug(`WebSocket connected: ${user.displayName || user.username} (${clientId}) from ${ip} via ${source}`);
 
@@ -851,6 +873,16 @@ class WebServer {
             if (client.ws.readyState === 1) {
                 client.ws.send(data);
             }
+        }
+    }
+
+    broadcastStatsWorkbookEvent(workbookId, event) {
+        const data = JSON.stringify({ ...event, workbookId });
+        for (const client of this.wsClients.values()) {
+            if (client.statsWorkbookId !== workbookId ||
+                !client.user.canManageStats ||
+                client.ws.readyState !== 1) continue;
+            client.ws.send(data);
         }
     }
 

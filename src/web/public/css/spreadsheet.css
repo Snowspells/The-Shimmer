@@ -1,0 +1,214 @@
+.stats-sheet-page {
+    max-width: 100%;
+}
+
+.stats-sheet-heading,
+.stats-sheet-workbook-bar,
+.stats-sheet-toolbar,
+.stats-sheet-tools,
+.stats-sheet-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.stats-sheet-heading {
+    justify-content: space-between;
+    margin-bottom: 1.25rem;
+}
+
+.stats-sheet-heading p,
+.stats-sheet-hint {
+    color: var(--text-secondary);
+}
+
+.stats-sheet-workbook-bar {
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+    padding: 0.75rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+.stats-sheet-workbook-bar select {
+    min-width: 220px;
+    max-width: min(600px, 100%);
+    padding: 0.45rem 0.65rem;
+    background: var(--bg-input);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+}
+
+.stats-sheet-toolbar {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--border);
+    min-height: 44px;
+}
+
+.stats-sheet-tabs {
+    display: flex;
+    align-items: stretch;
+    gap: 0.2rem;
+    overflow-x: auto;
+}
+
+.stats-sheet-tab {
+    padding: 0.6rem 0.9rem;
+    color: var(--text-secondary);
+    background: transparent;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.stats-sheet-tab.is-active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+}
+
+.stats-sheet-tools {
+    flex-wrap: wrap;
+    padding: 0.65rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-top: 0;
+}
+
+.stats-cell-address {
+    min-width: 3.5rem;
+    color: var(--text-secondary);
+    font-family: monospace;
+    text-align: center;
+}
+
+#formula-bar {
+    flex: 1 1 180px;
+    min-width: 120px;
+    padding: 0.4rem 0.55rem;
+    color: var(--text-primary);
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+}
+
+.stats-color-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+}
+
+.stats-color-control input {
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+.stats-import-button {
+    cursor: pointer;
+}
+
+.stats-sheet-status {
+    min-height: 1.3rem;
+    margin: 0.35rem 0;
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+}
+
+.stats-sheet-status.is-error {
+    color: var(--danger, #f85149);
+}
+
+.stats-grid-scroll {
+    max-height: 68vh;
+    overflow: auto;
+    background: var(--bg-primary);
+    border: 1px solid var(--border);
+}
+
+.stats-grid-table {
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
+    min-width: 100%;
+}
+
+.stats-grid-table th,
+.stats-grid-table td {
+    height: 2rem;
+    min-width: 2.25rem;
+    padding: 0;
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+}
+
+.stats-grid-table thead th,
+.stats-grid-table tbody th {
+    position: sticky;
+    z-index: 1;
+    color: var(--text-secondary);
+    background: var(--bg-card);
+    font-size: 0.75rem;
+    font-weight: 500;
+    text-align: center;
+}
+
+.stats-grid-table thead th {
+    top: 0;
+}
+
+.stats-grid-table tbody th {
+    left: 0;
+    width: 3rem;
+}
+
+.stats-grid-table .stats-grid-corner {
+    left: 0;
+    z-index: 2;
+}
+
+.stats-grid-table td {
+    min-width: 8rem;
+}
+
+.stats-grid-table td input {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: 2rem;
+    padding: 0.25rem 0.4rem;
+    color: var(--text-primary);
+    background: transparent;
+    border: 0;
+    outline: 0;
+}
+
+.stats-grid-table td input:focus {
+    position: relative;
+    z-index: 1;
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.stats-sheet-hint {
+    margin-top: 0.6rem;
+    font-size: 0.8rem;
+}
+
+@media (max-width: 700px) {
+    .stats-sheet-toolbar {
+        align-items: flex-start;
+    }
+
+    .stats-sheet-tools .btn {
+        font-size: 0.75rem;
+    }
+}

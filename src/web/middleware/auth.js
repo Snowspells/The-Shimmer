@@ -65,7 +65,8 @@ async function resolveWebPermissions(req, user) {
         canMutePlayers: isStaff,
         canManageTickets: isStaffInTraining,
         canManageEconomy: isStaffHead,
-        canManageStats: Boolean(process.env.STATS_TEAM_ROLE_ID && roles.has(process.env.STATS_TEAM_ROLE_ID)),
+        canManageStats: staffLevel >= STAFF_LEVELS.OWNER ||
+            Boolean(process.env.STATS_TEAM_ROLE_ID && roles.has(process.env.STATS_TEAM_ROLE_ID)),
         canManageEcho: isStaffHead,
         canManageShop: isStaffHead,
         canJudgeReports: isStaffInTraining,

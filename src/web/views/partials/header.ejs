@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><%= typeof title !== 'undefined' ? title + ' - ' : '' %>The Shimmer</title>
     <link rel="stylesheet" href="/css/style.css">
+    <% if (typeof stylesheet !== 'undefined' && stylesheet) { %>
+        <link rel="stylesheet" href="<%= stylesheet %>">
+    <% } %>
     <script src="/js/local-time.js" defer></script>
 </head>
 <body>
@@ -26,6 +29,9 @@
                 <% if (user.webPermissions?.canViewStaffPanel) { %>
                     <a href="/admin">Staff Panel</a>
                     <span class="staff-badge staff-level-<%= user.staffLevel %>"><%= user.staffLabel %></span>
+                <% } %>
+                <% if (user.webPermissions?.canManageStats) { %>
+                    <a href="/stats-team">Stats Sheets</a>
                 <% } %>
                 <div class="nav-user">
                     <%- include('notifications') %>
