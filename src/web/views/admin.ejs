@@ -37,6 +37,9 @@
         <% if (permissions.canManageServer) { %>
         <a class="stat-card" href="/admin/users"><h3>Linked Users</h3><p>Review and edit linked accounts.</p></a>
         <% } %>
+        <% if (permissions.canManageStats) { %>
+        <a class="stat-card" href="/admin/stats"><h3>Stats Team</h3><p>Adjust in-game attributes and review the audit history.</p></a>
+        <% } %>
         <% if (permissions.canManageTickets) { %>
         <a class="stat-card" href="/admin/tickets"><h3>Ticket Management</h3><p>Ticket inbox, stats and responses.</p></a>
         <% } %>

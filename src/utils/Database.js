@@ -334,6 +334,38 @@ class DatabaseManager {
             )
         `);
 
+        this.db.exec(`
+            CREATE TABLE IF NOT EXISTS activity_rankings (
+                discord_id TEXT PRIMARY KEY,
+                display_name TEXT NOT NULL,
+                total_xp INTEGER NOT NULL DEFAULT 0,
+                last_awarded_at INTEGER NOT NULL DEFAULT 0,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_activity_rankings_leaderboard
+                ON activity_rankings(total_xp DESC, discord_id ASC);
+        `);
+
+        this.db.exec(`
+            CREATE TABLE IF NOT EXISTS stat_adjustment_audit (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                actor_id TEXT NOT NULL,
+                actor_name TEXT NOT NULL,
+                target_agid TEXT NOT NULL,
+                attribute TEXT NOT NULL,
+                action TEXT NOT NULL CHECK (action IN ('set', 'add')),
+                value TEXT NOT NULL,
+                server_name TEXT,
+                reason TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'succeeded', 'failed')),
+                result TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_stat_adjustment_audit_created
+                ON stat_adjustment_audit(created_at DESC);
+        `);
+
         // Chat mutes table
         this.db.exec(`
             CREATE TABLE IF NOT EXISTS chat_mutes (
@@ -1391,6 +1423,69 @@ class DatabaseManager {
     }
 
     // Chat Bridge Methods
+    awardActivityXp(discordId, displayName, xp, cooldownSeconds, now = Math.floor(Date.now() / 1000)) {
+        if (!/^\d{17,20}$/.test(String(discordId))) throw new Error('A valid Discord user ID is required.');
+        if (!Number.isInteger(xp) || xp < 1) throw new Error('XP must be a positive whole number.');
+        if (!Number.isInteger(cooldownSeconds) || cooldownSeconds < 0) {
+            throw new Error('Cooldown must be a non-negative whole number of seconds.');
+        }
+
+        const record = this.db.transaction(() => {
+            const current = this.db.prepare(
+                'SELECT total_xp, last_awarded_at FROM activity_rankings WHERE discord_id = ?'
+            ).get(discordId);
+            if (current && now - current.last_awarded_at < cooldownSeconds) {
+                return { awarded: false, totalXp: current.total_xp };
+            }
+
+            this.db.prepare(`
+                INSERT INTO activity_rankings (discord_id, display_name, total_xp, last_awarded_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(discord_id) DO UPDATE SET
+                    display_name = excluded.display_name,
+                    total_xp = activity_rankings.total_xp + excluded.total_xp,
+                    last_awarded_at = excluded.last_awarded_at,
+                    updated_at = CURRENT_TIMESTAMP
+            `).run(discordId, displayName, xp, now);
+            const updated = this.db.prepare(
+                'SELECT total_xp FROM activity_rankings WHERE discord_id = ?'
+            ).get(discordId);
+            return { awarded: true, totalXp: updated.total_xp, xp };
+        });
+
+        const result = record();
+        if (result.awarded) this.checkpointWAL();
+        return result;
+    }
+
+    getActivityRank(discordId) {
+        return this.db.prepare(`
+            SELECT activity_rankings.*,
+                (
+                    SELECT COUNT(*) + 1
+                    FROM activity_rankings AS other
+                    WHERE other.total_xp > activity_rankings.total_xp
+                       OR (other.total_xp = activity_rankings.total_xp
+                           AND other.discord_id < activity_rankings.discord_id)
+                ) AS rank
+            FROM activity_rankings
+            WHERE discord_id = ?
+        `).get(discordId) || null;
+    }
+
+    getActivityLeaderboard(limit = 10) {
+        if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+            throw new RangeError('Leaderboard limit must be a whole number from 1 to 100.');
+        }
+        return this.db.prepare(`
+            SELECT discord_id, display_name, total_xp,
+                ROW_NUMBER() OVER (ORDER BY total_xp DESC, discord_id ASC) AS rank
+            FROM activity_rankings
+            ORDER BY total_xp DESC, discord_id ASC
+            LIMIT ?
+        `).all(limit);
+    }
+
     logBridgeMessage(source, authorName, authorId, content) {
         try {
             this.db.prepare(
@@ -1413,6 +1508,31 @@ class DatabaseManager {
             error('Error getting bridge messages:', err);
             return [];
         }
+    }
+
+    createStatAdjustment({ actorId, actorName, targetAgid, attribute, action, value, serverName, reason }) {
+        const result = this.db.prepare(`
+            INSERT INTO stat_adjustment_audit
+                (actor_id, actor_name, target_agid, attribute, action, value, server_name, reason)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(actorId, actorName, targetAgid, attribute, action, String(value), serverName || null, reason);
+        this.checkpointWAL();
+        return Number(result.lastInsertRowid);
+    }
+
+    finishStatAdjustment(id, status, result) {
+        if (!['succeeded', 'failed'].includes(status)) throw new Error('Invalid stat adjustment status.');
+        const updated = this.db.prepare(`
+            UPDATE stat_adjustment_audit SET status = ?, result = ? WHERE id = ? AND status = 'pending'
+        `).run(status, String(result || '').slice(0, 1000), id);
+        this.checkpointWAL();
+        return updated.changes > 0;
+    }
+
+    getRecentStatAdjustments(limit = 50) {
+        return this.db.prepare(`
+            SELECT * FROM stat_adjustment_audit ORDER BY id DESC LIMIT ?
+        `).all(limit);
     }
 
     // Ticket Settings Methods

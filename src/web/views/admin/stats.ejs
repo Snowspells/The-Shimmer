@@ -1,0 +1,92 @@
+<%- include('../partials/header', { title: 'Stats Team - Staff Panel', user }) %>
+
+<div class="admin">
+    <div class="admin-header">
+        <h1>Stats Team</h1>
+        <span class="staff-badge staff-level-<%= user.staffLevel %>"><%= user.staffLabel %></span>
+    </div>
+    <%- include('../partials/admin-nav', { active: 'stats', permissions }) %>
+
+    <% if (notice) { %><p class="success-message" role="status"><%= notice %></p><% } %>
+
+    <div class="admin-section">
+        <h2>Adjust an in-game attribute</h2>
+        <p>Changes are sent through RCON and recorded below. Use the player's AGID. This dashboard currently sends adjustments; it cannot read current game metrics.</p>
+        <% if (!rconEnabled) { %>
+            <div class="empty-state"><p>RCON is not configured. Stat adjustments are unavailable.</p></div>
+        <% } else if (attributes.length === 0) { %>
+            <div class="empty-state"><p>No editable attributes are configured in <code>config/echo/attributes.json</code>.</p></div>
+        <% } else { %>
+            <form method="POST" action="/admin/stats/adjust" class="inline-form">
+                <label for="stats-agid">Player AGID</label>
+                <input id="stats-agid" name="agid" type="text" class="input-sm" required maxlength="64" placeholder="123-456-789">
+
+                <label for="stats-attribute">Attribute</label>
+                <select id="stats-attribute" name="attribute" class="input-sm" required>
+                    <% attributes.forEach(function(attribute) { %>
+                        <option value="<%= attribute %>"><%= attribute %></option>
+                    <% }); %>
+                </select>
+
+                <label for="stats-action">Action</label>
+                <select id="stats-action" name="action" class="input-sm" required>
+                    <option value="set">Set exact value</option>
+                    <option value="add">Add/subtract amount</option>
+                </select>
+
+                <label for="stats-value">Value</label>
+                <input id="stats-value" name="value" type="number" step="any" class="input-sm input-number" required>
+
+                <label for="stats-server">Server</label>
+                <select id="stats-server" name="server" class="input-sm">
+                    <option value="">Default server</option>
+                    <% servers.forEach(function(server) { %>
+                        <option value="<%= server %>"><%= server %></option>
+                    <% }); %>
+                </select>
+
+                <label for="stats-reason">Reason</label>
+                <input id="stats-reason" name="reason" type="text" class="input-sm" required maxlength="300" placeholder="Reason for this adjustment">
+                <button type="submit" class="btn btn-sm btn-primary">Apply adjustment</button>
+            </form>
+        <% } %>
+    </div>
+
+    <div class="admin-section">
+        <h2>Recent stat adjustments</h2>
+        <% if (recentAdjustments.length > 0) { %>
+            <div class="table-wrapper">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Player</th>
+                            <th>Change</th>
+                            <th>Server</th>
+                            <th>Reason</th>
+                            <th>Changed by</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <% recentAdjustments.forEach(function(entry) { %>
+                            <tr>
+                                <td><%- timeTag(entry.created_at, 'datetime') %></td>
+                                <td><code><%= entry.target_agid %></code></td>
+                                <td><%= entry.action === 'set' ? 'Set' : 'Add' %> <%= entry.attribute %> <%= entry.value %></td>
+                                <td><%= entry.server_name || 'Default' %></td>
+                                <td><%= entry.reason %></td>
+                                <td><%= entry.actor_name %></td>
+                                <td><%= entry.status %></td>
+                            </tr>
+                        <% }); %>
+                    </tbody>
+                </table>
+            </div>
+        <% } else { %>
+            <div class="empty-state"><p>No stat adjustments have been recorded.</p></div>
+        <% } %>
+    </div>
+</div>
+
+<%- include('../partials/footer') %>

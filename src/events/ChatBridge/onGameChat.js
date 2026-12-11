@@ -60,6 +60,7 @@ module.exports = new Event({
                     continue;
                 }
 
+                client.activityRanking?.awardGameMessage(ev.agid, ev.name, ev.content);
                 client.database.logBridgeMessage('game', ev.name, ev.agid || null, ev.content);
                 info(`Bridge (Game -> Discord): ${ev.name}: ${ev.content}`);
 

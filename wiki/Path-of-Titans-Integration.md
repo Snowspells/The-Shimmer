@@ -63,6 +63,18 @@ BRIDGE_RELAY_JOINS=false                   # set "true" to relay joins/leaves to
 different channels. If different, parsed game chat is mirrored into
 `BRIDGE_CHANNEL_ID` (and the website chat).
 
+## Staff stat adjustments
+
+The Stats Team dashboard can send `setattr` or `addattr` commands through RCON
+for an entered player AGID. Its attribute dropdown uses the allowlist in
+`config/echo/attributes.json`, and each requested change is recorded in the
+staff audit history. Access is granted by `STATS_TEAM_ROLE_ID`.
+
+The current integration cannot read a player's metrics from the game or receive
+kill, spawn, damage, or group events. The built-in webhook currently provides
+chat and join/leave events only; automated metric pulls and event-triggered
+changes require another server data source.
+
 ---
 
 ## Environment Variables
@@ -96,6 +108,8 @@ placeholders are substituted at send time.
 | `RCON_CMD_HEALALL` | `healall` |
 | `RCON_CMD_WHISPER` | `whisper {agid} {message}` |
 | `RCON_CMD_TELEPORT` | `teleport {agid} {x} {y} {z}` |
+| `RCON_CMD_SETATTR` | `setattr {agid} {attribute} {value}` |
+| `RCON_CMD_ADDATTR` | `addattr {agid} {attribute} {value}` |
 
 ### Webhook parsing patterns (advanced)
 

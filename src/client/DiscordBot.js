@@ -9,6 +9,7 @@ const EventsHandler = require("./handler/EventsHandler");
 const DatabaseManager = require('../utils/Database');
 const AiChatbotPlugin = require('../plugins/ai-chatbot');
 const TicketManager = require('../utils/TicketManager');
+const ActivityRanking = require('../utils/ActivityRanking');
 
 class DiscordBot extends Client {
     collection = {
@@ -61,6 +62,7 @@ class DiscordBot extends Client {
         this.ticketManager = new TicketManager(this);
         this.ticketManager.registerEvents();
         this.aiChatbot = new AiChatbotPlugin(this);
+        this.activityRanking = new ActivityRanking(this);
     }
 
     startStatusRotation = () => {

@@ -86,6 +86,7 @@ router.post('/bridge/incoming', (req, res) => {
     const content = `**[Global] ${playerName}:** ${message}`;
     channel.send(content)
         .then(() => {
+            req.discordClient.activityRanking?.awardGameMessage(playerId, playerName, message);
             req.db.logBridgeMessage('game', playerName, playerId || null, message);
             info(`Bridge (Game -> Discord): ${playerName}: ${message}`);
 

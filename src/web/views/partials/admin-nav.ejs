@@ -1,6 +1,7 @@
 <%
 const sections = [
     { key: 'overview', href: '/admin', label: 'Overview', show: true },
+    { key: 'stats', href: '/admin/stats', label: 'Stats Team', show: permissions.canManageStats },
     { key: 'server', href: '/admin/server', label: 'Server Controls', show: permissions.canKickPlayers || permissions.canBanPlayers || permissions.canMutePlayers },
     { key: 'users', href: '/admin/users', label: 'Linked Users', show: permissions.canManageServer },
     { key: 'tickets', href: '/admin/tickets', label: 'Ticket Management', show: permissions.canManageTickets },

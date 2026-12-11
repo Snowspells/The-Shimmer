@@ -14,6 +14,31 @@
         </div>
     </div>
 
+    <section class="inventory-section" id="activity-ranking">
+        <h2>Community Activity</h2>
+        <p>
+            <strong>Level <%= activityProgress.level %></strong>
+            <% if (activity) { %>
+                · Rank <strong>#<%= activity.rank %></strong>
+            <% } %>
+            · <strong><%= activityProgress.totalXp %> XP</strong>
+            · <%= activityProgress.progressXp %>/<%= activityProgress.requiredXp %> XP to next level
+        </p>
+        <h3>Top Members</h3>
+        <% if (activityLeaderboard.length > 0) { %>
+            <ol>
+                <% activityLeaderboard.forEach(function(entry) { %>
+                    <li>
+                        <%= entry.display_name %> — Level <%= entry.level %>
+                        (<%= entry.total_xp %> XP)
+                    </li>
+                <% }); %>
+            </ol>
+        <% } else { %>
+            <p>No activity has been ranked yet.</p>
+        <% } %>
+    </section>
+
     <% if (linkedAccount) { %>
         <div class="stats-grid">
             <div class="stat-card">

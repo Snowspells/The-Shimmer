@@ -1,6 +1,6 @@
 # Staff Access
 
-Website and restricted bot-command access are determined by a member's current roles in `STAFF_GUILD_ID`, except Developer access, which is assigned directly by Discord user ID. Configure the three staff roles and `DEVELOPER_USER_ID` in `.env`. The bot must be a member of that guild, and the Server Members Intent must be enabled. Protected website actions and restricted commands resolve current access rather than trusting the state stored at login.
+Website and restricted bot-command access are determined by a member's current roles in `STAFF_GUILD_ID`, except Developer access, which is assigned directly by Discord user ID. Configure the staff roles and `DEVELOPER_USER_ID` in `.env`. The bot must be a member of that guild, and the Server Members Intent must be enabled. Protected website actions and restricted commands resolve current access rather than trusting the state stored at login.
 
 ## Role levels
 
@@ -15,6 +15,8 @@ If a member has more than one configured role, only the highest level applies:
 | Owner | `OWNER_ROLE_ID` | Staff Head access plus RCON status and announcements, and the existing `/reload` command |
 | Developer | `DEVELOPER_USER_ID` | All website capabilities and all bot commands; this specific user ID takes precedence over role-based levels |
 
+The separately configured `STATS_TEAM_ROLE_ID` grants access to the Stats Team dashboard. Dashboard users can set or add/subtract whitelisted in-game attributes through RCON; each attempt is recorded with its actor, target, reason, and outcome. The editable attributes come from `config/echo/attributes.json`.
+
 The `/reload` command reloads command definitions; it does not dynamically unload and reload arbitrary runtime plugins. `botOwner`-restricted setup commands are available to Owner and the configured Developer. Commands explicitly restricted to Developers require the configured Developer user ID.
 
 ## Configuration
@@ -25,6 +27,7 @@ STAFF_IN_TRAINING_ROLE_ID=your_staff_in_training_role_id
 STAFF_ROLE_ID=your_staff_role_id
 STAFF_HEAD_ROLE_ID=your_staff_head_role_id
 OWNER_ROLE_ID=your_owner_role_id
+STATS_TEAM_ROLE_ID=your_stats_team_role_id
 DEVELOPER_USER_ID=your_discord_user_id
 ```
 

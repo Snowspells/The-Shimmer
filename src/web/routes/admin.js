@@ -182,6 +182,100 @@ router.get('/users', requireStaff(WEB_PERMISSIONS.MANAGE_SERVER), async (req, re
     });
 });
 
+router.get('/stats', requireStaff(WEB_PERMISSIONS.MANAGE_STATS), (req, res) => {
+    const rcon = req.discordClient.rcon;
+    res.render('admin/stats', {
+        user: req.session.user,
+        permissions: req.webPermissions,
+        attributes: echoConfig.getAttributeNames(),
+        rconEnabled: Boolean(rcon?.isEnabled()),
+        servers: rcon?.serverNames() || [],
+        recentAdjustments: req.db.getRecentStatAdjustments(50),
+        notice: req.query.updated === '1' ? 'Stat adjustment sent and recorded.' : null
+    });
+});
+
+router.post('/stats/adjust', requireStaff(WEB_PERMISSIONS.MANAGE_STATS), async (req, res) => {
+    const failure = (status, title, message) => res.status(status).render('error', {
+        title,
+        message,
+        user: req.session.user
+    });
+    const rcon = req.discordClient.rcon;
+    if (!rcon?.isEnabled()) {
+        return failure(503, 'Stats Dashboard Unavailable', 'RCON is not configured.');
+    }
+
+    const agid = normalizeAgid(req.body.agid);
+    const attribute = typeof req.body.attribute === 'string' ? req.body.attribute : '';
+    const action = req.body.action;
+    const rawValue = typeof req.body.value === 'string' ? req.body.value.trim() : '';
+    const value = Number(rawValue);
+    const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
+    const serverName = typeof req.body.server === 'string' ? req.body.server.trim() : '';
+
+    if (!isValidAgid(agid)) return failure(400, 'Invalid Player ID', 'Enter a valid Path of Titans AGID.');
+    if (!echoConfig.getAttributeNames().includes(attribute)) {
+        return failure(400, 'Invalid Attribute', 'Choose an attribute from the configured in-game attribute list.');
+    }
+    if (!['set', 'add'].includes(action)) {
+        return failure(400, 'Invalid Adjustment', 'Choose either set or add/subtract.');
+    }
+    if (!rawValue || rawValue.length > 32 || !Number.isFinite(value)) {
+        return failure(400, 'Invalid Value', 'Enter a finite numeric stat value.');
+    }
+    if (!reason || reason.length > 300) {
+        return failure(400, 'Reason Required', 'Enter a reason of up to 300 characters.');
+    }
+    if (serverName && !rcon.serverNames().includes(serverName)) {
+        return failure(400, 'Invalid Server', 'Choose a configured RCON server.');
+    }
+
+    const actorName = req.session.user.displayName || req.session.user.username;
+    let auditId;
+    try {
+        auditId = req.db.createStatAdjustment({
+            actorId: req.session.user.id,
+            actorName,
+            targetAgid: agid,
+            attribute,
+            action,
+            value,
+            serverName,
+            reason
+        });
+    } catch (err) {
+        error('Could not create stat adjustment audit entry:', err);
+        return failure(500, 'Adjustment Not Sent', 'The audit entry could not be saved, so no game command was sent.');
+    }
+
+    let result;
+    try {
+        result = action === 'set'
+            ? await rcon.setAttribute(agid, attribute, value, serverName || null)
+            : await rcon.addAttribute(agid, attribute, value, serverName || null);
+    } catch (err) {
+        try {
+            req.db.finishStatAdjustment(auditId, 'failed', err.message);
+        } catch (auditError) {
+            error(`Could not record failed stat adjustment ${auditId}:`, auditError);
+        }
+        error(`RCON stat adjustment ${auditId} failed:`, err);
+        return failure(502, 'Adjustment Failed', `The game server rejected or could not receive the adjustment: ${err.message}`);
+    }
+
+    try {
+        const recorded = req.db.finishStatAdjustment(auditId, 'succeeded', result);
+        if (!recorded) throw new Error('The pending audit entry was not updated.');
+    } catch (err) {
+        error(`Stat adjustment ${auditId} was sent but its audit entry could not be completed:`, err);
+        return failure(500, 'Adjustment Sent; Audit Needs Review', 'The game command was sent, but its audit record could not be completed. Verify the player value and contact an Owner.');
+    }
+
+    info(`Web stat ${action} by ${actorName}: ${agid} ${attribute} ${value}`);
+    return res.redirect('/admin/stats?updated=1');
+});
+
 // Echo / shop catalog (read from the JSON files under config/)
 router.get('/catalog', requireStaff([WEB_PERMISSIONS.MANAGE_ECHO, WEB_PERMISSIONS.MANAGE_SHOP]), (req, res) => {
     res.render('admin/catalog', {

@@ -1,5 +1,5 @@
 const DatabaseManager = require('../../utils/Database');
-const { resolveStaffLevel } = require('../../utils/StaffAccess');
+const { resolveStaffAccess } = require('../../utils/StaffAccess');
 const { error, warn } = require('../../utils/Console');
 
 const STAFF_LEVELS = DatabaseManager.STAFF_LEVELS;
@@ -14,6 +14,7 @@ const WEB_PERMISSIONS = Object.freeze({
     MUTE_PLAYERS: 'canMutePlayers',
     MANAGE_TICKETS: 'canManageTickets',
     MANAGE_ECONOMY: 'canManageEconomy',
+    MANAGE_STATS: 'canManageStats',
     MANAGE_ECHO: 'canManageEcho',
     MANAGE_SHOP: 'canManageShop',
     JUDGE_REPORTS: 'canJudgeReports',
@@ -47,7 +48,7 @@ function resolveUser(req) {
 }
 
 async function resolveWebPermissions(req, user) {
-    const staffLevel = await resolveStaffLevel(req.discordClient, user.id);
+    const { staffLevel, roles } = await resolveStaffAccess(req.discordClient, user.id);
     const isStaffInTraining = staffLevel >= STAFF_LEVELS.STAFF_IN_TRAINING;
     const isStaff = staffLevel >= STAFF_LEVELS.STAFF;
     const isStaffHead = staffLevel >= STAFF_LEVELS.STAFF_HEAD;
@@ -64,6 +65,7 @@ async function resolveWebPermissions(req, user) {
         canMutePlayers: isStaff,
         canManageTickets: isStaffInTraining,
         canManageEconomy: isStaffHead,
+        canManageStats: Boolean(process.env.STATS_TEAM_ROLE_ID && roles.has(process.env.STATS_TEAM_ROLE_ID)),
         canManageEcho: isStaffHead,
         canManageShop: isStaffHead,
         canJudgeReports: isStaffInTraining,
@@ -87,6 +89,7 @@ function noWebPermissions() {
         canMutePlayers: false,
         canManageTickets: false,
         canManageEconomy: false,
+        canManageStats: false,
         canManageEcho: false,
         canManageShop: false,
         canJudgeReports: false,

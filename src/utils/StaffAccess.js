@@ -7,9 +7,9 @@ const ROLE_LEVELS = [
     { environmentVariable: 'OWNER_ROLE_ID', level: DatabaseManager.STAFF_LEVELS.OWNER }
 ];
 
-async function resolveStaffLevel(client, userId) {
+async function resolveStaffAccess(client, userId) {
     if (process.env.DEVELOPER_USER_ID && userId === process.env.DEVELOPER_USER_ID) {
-        return DatabaseManager.STAFF_LEVELS.DEVELOPER;
+        return { staffLevel: DatabaseManager.STAFF_LEVELS.DEVELOPER, roles: new Set() };
     }
 
     const guildId = process.env.STAFF_GUILD_ID;
@@ -20,14 +20,21 @@ async function resolveStaffLevel(client, userId) {
     try {
         member = await guild.members.fetch({ user: userId, force: true });
     } catch (err) {
-        if (Number(err.code) === 10007) return DatabaseManager.STAFF_LEVELS.MEMBER;
+        if (Number(err.code) === 10007) {
+            return { staffLevel: DatabaseManager.STAFF_LEVELS.MEMBER, roles: new Set() };
+        }
         throw err;
     }
 
-    return ROLE_LEVELS.reduce((highest, role) => {
+    const staffLevel = ROLE_LEVELS.reduce((highest, role) => {
         const roleId = process.env[role.environmentVariable];
         return roleId && member.roles.cache.has(roleId) ? Math.max(highest, role.level) : highest;
     }, DatabaseManager.STAFF_LEVELS.MEMBER);
+    return { staffLevel, roles: member.roles.cache };
 }
 
-module.exports = { resolveStaffLevel };
+async function resolveStaffLevel(client, userId) {
+    return (await resolveStaffAccess(client, userId)).staffLevel;
+}
+
+module.exports = { resolveStaffLevel, resolveStaffAccess };
